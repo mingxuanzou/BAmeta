@@ -13,8 +13,8 @@
 }
 
 .bama_check_fit <- function(object) {
-  if (!inherits(object, "bama_fit")) {
-    stop("object must be a fit returned by bama().", call. = FALSE)
+  if (!inherits(object, c("bama_fit", "bama_network_fit"))) {
+    stop("object must be a fit returned by bama() or bama_network().", call. = FALSE)
   }
   invisible(object)
 }
@@ -101,10 +101,10 @@
   stats::pchisq(Q, df = df, ncp = ncp, lower.tail = FALSE)
 }
 
-.bama_compatibility_threshold <- function(Q, J, kappa, alpha) {
-  if (.bama_q_tail(Q, J - 1L, 0) >= alpha) return(0)
+.bama_ncp_threshold <- function(Q, df, multiplier, alpha) {
+  if (.bama_q_tail(Q, df, 0) >= alpha) return(0)
   # Invert in sqrt(ncp); the final scaling is applied only after inversion.
-  f <- function(x) .bama_q_tail(Q, J - 1L, x * x) - alpha
+  f <- function(x) .bama_q_tail(Q, df, x * x) - alpha
   upper <- sqrt(max(1, Q))
   while (f(upper) < 0) {
     upper <- 2 * upper
@@ -113,7 +113,7 @@
            call. = FALSE)
     }
   }
-  stats::uniroot(f, c(0, upper), tol = 1e-11)$root / sqrt(J * kappa)
+  stats::uniroot(f, c(0, upper), tol = 1e-11)$root / sqrt(multiplier)
 }
 
 bama <- function(estimate, se = NULL, variance = NULL, study = NULL,
@@ -273,7 +273,7 @@ bama <- function(estimate, se = NULL, variance = NULL, study = NULL,
   class(result) <- "bama_fit"
   alpha <- 1 - level
   b_significance <- .bama_significance_threshold(abs(fe$t), J, alpha)
-  b_compatibility <- .bama_compatibility_threshold(Q, J, partition$kappa, alpha)
+  b_compatibility <- .bama_ncp_threshold(Q, J - 1L, J * partition$kappa, alpha)
   optimistic <- bama_ci(result, b_compatibility)
   result$thresholds <- list(
     b_significance = b_significance, b_compatibility = b_compatibility,
@@ -293,21 +293,40 @@ ba_meta <- bama
 bama_ci <- function(object, b) {
   .bama_check_fit(object)
   b <- .bama_bias(b)
-  mu <- sqrt(object$J) * b
+  if (inherits(object, "bama_network_fit")) {
+    rows <- lapply(seq_len(nrow(object$target)), function(i) {
+      ci <- .bama_ci_values(b, object$fe$estimate[[i]], object$fe$se[[i]],
+                            object$level, sqrt(object$J) * object$kappa[[i]])
+      data.frame(contrast = rownames(object$target)[i], ci, row.names = NULL)
+    })
+    return(do.call(rbind, rows))
+  }
+  .bama_ci_values(b, object$fe$estimate, object$fe$se, object$level, sqrt(object$J))
+}
+
+.bama_ci_values <- function(b, estimate, se, level, rate) {
+  mu <- rate * b
   if (any(!is.finite(mu))) {
     stop("b is too large to represent sqrt(J)*b at double precision.", call. = FALSE)
   }
   critical <- vapply(mu, .bama_folded_quantile, numeric(1),
-                     alpha = 1 - object$level)
-  radius <- object$fe$se * critical
-  data.frame(b = b, estimate = object$fe$estimate, se = object$fe$se,
-             critical = critical, lower = object$fe$estimate - radius,
-             upper = object$fe$estimate + radius, level = object$level)
+                     alpha = 1 - level)
+  radius <- se * critical
+  data.frame(b = b, estimate = estimate, se = se, critical = critical,
+             lower = estimate - radius, upper = estimate + radius, level = level)
 }
 
 bama_pvalue <- function(object, b) {
   .bama_check_fit(object)
   b <- .bama_bias(b)
+  if (inherits(object, "bama_network_fit")) {
+    mu <- outer(sqrt(object$J) * b, object$kappa)
+    t <- abs(object$fe$t)
+    out <- stats::pnorm(sweep(mu, 2L, t, "-")) +
+      stats::pnorm(-sweep(mu, 2L, t, "+"))
+    colnames(out) <- rownames(object$target)
+    return(pmin(out, 1))
+  }
   mu <- sqrt(object$J) * b
   t_abs <- abs(object$fe$t)
   pmin(1, stats::pnorm(mu - t_abs) + stats::pnorm(-mu - t_abs))
@@ -316,6 +335,8 @@ bama_pvalue <- function(object, b) {
 bama_q_pvalue <- function(object, b) {
   .bama_check_fit(object)
   b <- .bama_bias(b)
+  if (inherits(object, "bama_network_fit"))
+    return(.bama_network_tail(object$Q, object$Q_df, object$q$ncp, b))
   ncp <- (sqrt(object$J * object$q$kappa) * b)^2
   vapply(ncp, function(x) .bama_q_tail(object$Q, object$Q_df, x), numeric(1))
 }
@@ -325,8 +346,11 @@ bama_thresholds <- function(object) {
   object$thresholds
 }
 
-bama_diagnostics <- function(object) {
+bama_diagnostics <- function(object, unit = c("trial", "contrast")) {
   .bama_check_fit(object)
+  unit <- match.arg(unit)
+  if (inherits(object, "bama_network_fit"))
+    return(.bama_network_diagnostics(object, unit))
   # Recompute each deletion using relative precisions. This avoids subtracting
   # nearly equal numerator/denominator values for a dominant study.
   deleted <- vapply(seq_len(object$J), function(j) {

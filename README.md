@@ -1,12 +1,14 @@
 # BAmeta
 
-**Bias-aware meta-analysis for independent study estimates.** This repository
-implements the treatment-control methods in Mingxuan Zou and Peng Ding,
+**Bias-aware treatment-control and network meta-analysis.** This repository
+implements the methods in Mingxuan Zou and Peng Ding,
 *Bias-aware meta-analysis: beyond fixed-effect and random-effects meta-analyses*
 (2026 manuscript).
 
-The R package and GitHub repository are named `BAmeta`. The main fitting
-function is `bama()`.
+Use `bama()` for independent study estimates and
+[`bama_network()`](#network-meta-analysis) for treatment networks with
+two-arm or multi-arm trials. Both use the same summary, interval, table,
+report and plotting functions.
 
 Maintainer: Mingxuan Zou <mingxuanzou@uchicago.edu>.
 See [release notes](docs/release.md) for publication and CRAN checks.
@@ -140,7 +142,7 @@ The HTML report is self-contained. The LaTeX output is a fragment requiring
 `\usepackage{booktabs}`. Every plotting function returns its underlying data
 invisibly and restores the previous graphical settings.
 
-## Reproduce the paper example
+## Reproduce the Williams example
 
 After installation, from the repository root:
 
@@ -167,9 +169,137 @@ interval widths. They represent within-arm HAM-D changes, not direct
 treatment-control causal effects. Arns et al. (2016) is excluded. See
 [data provenance](inst/extdata/README.md).
 
+## Network meta-analysis
+
+For independent two-arm trials, supply one row per trial. An observed
+estimate is the effect under `second` minus the effect under `first`.
+A single target such as `"C"` compares C with every other treatment.
+A pair such as `c("C", "A")` reports C minus A.
+
+```r
+net <- bama_network(
+  estimate = c(0.2, 0.5, 0.4, 0.1),
+  first  = c("A", "A", "B", "A"),
+  second = c("B", "C", "C", "B"),
+  se = c(0.1, 0.2, 0.15, 0.12),
+  target = "C"
+)
+summary(net)
+bama_ci(net, b = c(0, 0.5, 1))
+bama_pvalue(net, b = c(0, 0.5, 1))
+bama_thresholds(net)
+
+# Change the target without refitting the network
+bama_contrast(net, c("C", "A"))
+bama_contrast(net, c(A = -0.5, B = -0.5, C = 1))
+```
+
+For a trial with multiple arms, use one fewer contrast than the number
+of arms. Keep the same `study` identifier on all its rows and provide the
+sampling covariance. Here the first trial compares B and C with A and
+the second compares C with B.
+
+```r
+multi <- bama_network(
+  estimate = c(0.2, 0.5, 0.4),
+  first = c("A", "A", "B"), second = c("B", "C", "C"),
+  study = c("trial1", "trial1", "trial2"),
+  covariance = list(
+    trial1 = matrix(c(0.01, 0.004, 0.004, 0.04), 2, 2),
+    trial2 = 0.15^2
+  ),
+  target = c("C", "A")
+)
+summary(multi)
+```
+
+You can also supply a full block-diagonal sampling covariance in row
+order. A design matrix `C` with one column per treatment can replace
+`first` and `second`. The network must be connected. Each row of `C`
+sums to zero and the rows within a trial must be linearly independent.
+For a network with no residual degrees of freedom, only FEMA, target
+sensitivity and the global test are available.
+
+### Reproduce the Lumley example
+
+`lumley_data()` returns the estimated log odds ratios, design matrix,
+sampling covariance and study identifiers used in the analysis.
+`lumley_data("data.frame")` shows all 16 published rows. The fit uses
+15 contrast rows in 14 independent trials. Two rows from the three-arm
+ISIS-3 trial enter jointly. The third reported standard error determines
+their covariance. See [data provenance](inst/extdata/README.md).
+
+```r
+net <- bama_network(lumley_data())  # Equivalent to lumley_example()
+summary(net)
+tables <- bama_tables(net)
+tables$panel_a
+tables$panel_b
+tables$heterogeneity
+tables$global
+bama_report(net, file = "lumley.html")
+
+# Equality of the treatments and compatibility of the bias model
+grid <- c(0, 0.25, 0.5, 1)
+bama_global_pvalue(net, b = grid)
+bama_q_pvalue(net, b = grid)
+bama_plot_global(net)
+bama_plot_q(net)
+
+# Select a single comparison for its confidence limits
+pair <- bama_contrast(net, c("accelerated t-PA", "streptokinase"))
+bama_plot_sensitivity(pair)
+bama_diagnostics(net)
+bama_plot_calibration(net, unit = "contrast", binwidth = 0.5)
+```
+
+The [network tables](docs/lumley/panels.md) report accelerated t-PA
+minus each comparator. The global equality test gives 12.296 on 5 degrees
+of freedom, a p-value of 0.031 at zero bias and a global b-value of 0.223.
+The Q statistic is 12.385 on 10 degrees of freedom, with a p-value of
+0.260 at zero bias and a minimum bias for compatibility of zero.
+
+| Comparator | FEMA log odds ratio | Sensitivity factor | Maximum bias for significance |
+|---|---:|---:|---:|
+| Streptokinase | -0.151 | 0.611 | 0.623 |
+| t-PA | -0.154 | 0.758 | 0.360 |
+| Anistreplase | -0.161 | 0.787 | 0.326 |
+| Reteplase | -0.045 | 0.586 | 0.000 |
+| Angioplasty | 0.280 | 0.495 | 0.000 |
+
+![Sensitivity intervals for the three comparisons with positive b-values](docs/figures/lumley_sensitivity.png)
+
+By default, `bama_diagnostics()` and `bama_plot_calibration()` use one
+standardized residual norm per trial. This value is invariant to changes
+of reference arm. With `unit = "contrast"` they use one absolute residual
+per contrast, divided by its fitted FEMA standard error times
+`sqrt(J / (K - 1))`. Multi-arm rows can be correlated. The dashed line
+marks the global b-value. Both displays include sampling error.
+
+![Standardized residuals for the 15 contrast rows](docs/figures/lumley_calibration.png)
+
+The default `q_method = "auto"` computes exact network noncentralities
+for up to 16 trials with at most one multi-arm trial, including Lumley.
+Otherwise it announces a conservative upper bound for the global and Q
+tests. This can reduce the global and compatibility thresholds and change
+optimistic summaries. The target-specific intervals and b-values stay
+the same. Use `q_method = "exact"` to require exact computation.
+See `?bama_network` for the calculation and the `exact_max` option.
+
+After installation, run the following command from the repository root.
+
+```sh
+Rscript scripts/reproduce_lumley.R outputs/lumley
+```
+
+The [script](scripts/reproduce_lumley.R) writes the inputs, numerical
+tables, reports, sensitivity curves, global and Q curves, both calibration
+histograms, deletion diagnostics and R session information. It is also
+available via `system.file("examples", "reproduce_lumley.R", package = "BAmeta")`.
+
 ## Citation and license
 
 Please cite Zou and Ding's BAMA manuscript and the package version used.
 `citation("BAmeta")` prints the software citation. Code is distributed under
 the [MIT license](LICENSE.md). The data documentation retains attribution to
-the source publication.
+the source publications.

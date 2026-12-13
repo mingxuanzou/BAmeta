@@ -34,3 +34,31 @@ williams_data <- function(group = NULL, format = c("list", "data.frame")) {
 williams_example <- function(level = 0.95, null = 0, q_method = "exact") {
   bama(williams_data(), level = level, null = null, q_method = q_method)
 }
+
+#' Load Lumley's acute myocardial infarction example
+#' @export
+lumley_data <- function(format = c("list", "data.frame")) {
+  format <- match.arg(format)
+  raw <- utils::read.csv(
+    system.file("extdata", "lumley2002.csv", package = "BAmeta"),
+    stringsAsFactors = FALSE, check.names = FALSE)
+  if (format == "data.frame") return(raw)
+
+  # ISIS-3 row 3 is the difference of rows 2 and 1. Its variance determines
+  # their sampling covariance. Retain two independent contrast directions.
+  d <- raw[-3L, ]
+  trt <- c("accelerated t-PA", "streptokinase", "t-PA", "anistreplase",
+           "reteplase", "angioplasty")
+  C <- matrix(0, nrow(d), length(trt), dimnames = list(NULL, trt))
+  C[cbind(seq_len(nrow(d)), match(d$second, trt))] <- 1
+  C[cbind(seq_len(nrow(d)), match(d$first, trt))] <- -1
+  V <- diag(d$se^2)
+  V[1L, 2L] <- V[2L, 1L] <- (d$se[1L]^2 + d$se[2L]^2 - raw$se[3L]^2) / 2
+  list(estimate = d$log_or, C = C, covariance = V, study = d$trial)
+}
+
+#' Fit the Lumley network with accelerated t-PA as the focal treatment
+#' @export
+lumley_example <- function(level = 0.95, null = 0, q_method = "exact") {
+  bama_network(lumley_data(), level = level, null = null, q_method = q_method)
+}

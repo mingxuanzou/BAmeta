@@ -3,6 +3,8 @@
 \alias{bama_report}
 \alias{summary.bama_fit}
 \alias{print.bama_fit}
+\alias{summary.bama_network_fit}
+\alias{print.bama_network_fit}
 \alias{print.summary.bama_fit}
 \title{Paper-Style BAMA Tables and Reports}
 \description{
@@ -20,11 +22,15 @@ bama_report(fits, file = NULL,
 
 \method{summary}{bama_fit}(object, ...)
 \method{print}{bama_fit}(x, digits = 3, ...)
+\method{summary}{bama_network_fit}(object, ...)
+\method{print}{bama_network_fit}(x, digits = 3, ...)
 \method{print}{summary.bama_fit}(x, digits = 3, ...)
 }
 \arguments{
-  \item{fits}{A \code{bama_fit}, or a nonempty named list of such fits.}
-  \item{labels}{Optional nonempty character labels, one per fit. By default,
+  \item{fits}{One \code{bama_network_fit}, one \code{bama_fit} or a
+  nonempty named list of \code{bama_fit} objects.}
+  \item{labels}{Optional nonempty character labels, one per fit or one
+  per target contrast for a network. By default,
   list names are used, followed by stored treatment labels if available;
   remaining unnamed entries receive labels such as \code{"Analysis 1"}.}
   \item{file}{Optional output path. The containing directory must exist.}
@@ -38,21 +44,30 @@ bama_report(fits, file = NULL,
   forwarded by the fitted-object print method to the summary print method.}
 }
 \value{
-\code{bama_tables} returns a list with three data frames:
+For treatment-control analyses, \code{bama_tables} returns three data frames.
 \describe{
   \item{\code{panel_a}}{One row per procedure and analysis, with numeric
   estimates, standard errors, test statistics, interval endpoints, p-values,
   confidence levels and null values.}
   \item{\code{panel_b}}{One row per analysis, with optimistic interval endpoints,
   \code{optimistic_p_value},
-  significance and compatibility thresholds and approximations, the Q
-  calculation method, confidence level, null value, and
+  both thresholds and their approximations, Q method, confidence level,
+  null value, and
   \code{optimistic_valid = FALSE}.}
   \item{\code{heterogeneity}}{The number of studies, Q statistic, degrees of
   freedom, central Q-test p-value, DerSimonian--Laird between-study variance
   and standard deviation, common reference scale, between-study to
   harmonic-mean within-study variance ratio, and Q calculation method.}
 }
+For a network, Panel A gives the conventional results by target and
+Panel B gives \code{kappa}, optimistic results and significance thresholds
+by target. The \code{heterogeneity} data frame includes the trial,
+treatment and contrast counts, Q results and variance estimate. A fourth
+data frame, \code{global}, contains the equality test, its b-value, the
+shared compatibility threshold, approximations, noncentrality coefficients,
+methods and optimistic global p-value. With zero residual degrees of freedom,
+Panel A contains only FEMA and optimistic results are \code{NA}.
+
 \code{bama_report} returns the rendered text invisibly and, if \code{file} is
 supplied, writes that same text as UTF-8. \code{summary} returns the same
 numerical tables with class \code{summary.bama_fit}. Print methods return
@@ -66,9 +81,10 @@ on the unrounded p-values; numerical tables retain numeric p-values.
 FEMA with REMA-adjusted variance, denoted FEMA-dagger in the paper, retains the
 FEMA estimate and adds estimated between-study variation to its variance.
 REMA uses DerSimonian--Laird estimation and a normal critical value.
-Compatibility results are labelled exact only when the fit used the exact
-partition calculation. Conservative calculations use noncentrality
-\eqn{Jb^2}; their thresholds can be smaller than the exact thresholds.
+For treatment-control analyses, the conservative alternative to exact
+partitioning uses noncentrality \eqn{Jb^2}. For networks the bound depends
+on the trial covariance blocks as described in \code{\link{bama_network}}.
+Conservative thresholds can be smaller than the exact thresholds.
 
 The optimistic interval uses the estimated minimum bias for compatibility.
 The optimistic p-value evaluates \code{bama_pvalue} at the same threshold,

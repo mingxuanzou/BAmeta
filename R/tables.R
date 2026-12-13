@@ -23,6 +23,7 @@
 
 #' Tables corresponding to Panels A and B of the BAMA paper.
 bama_tables <- function(fits, labels = NULL) {
+  if (inherits(fits, "bama_network_fit")) return(.bama_network_tables(fits, labels))
   input <- .bama_table_input(fits, labels)
   panel_a <- panel_b <- heterogeneity <- vector("list", length(input$fits))
   for (i in seq_along(input$fits)) {
@@ -101,14 +102,7 @@ bama_tables <- function(fits, labels = NULL) {
   paste0("[", .bama_number(lower, digits), ", ", .bama_number(upper, digits), "]")
 }
 
-.bama_display_tables <- function(tables, digits) {
-  a <- tables$panel_a
-  b <- tables$panel_b
-  levels <- unique(c(a$level, b$level))
-  ci_label <- if (length(levels) == 1L) {
-    paste0(format(100 * levels, trim = TRUE), "% CI")
-  } else "CI"
-  exact <- all(b$q_method == "exact")
+.bama_panel_a <- function(a, digits, ci_label, group_size = 3L) {
   aout <- data.frame(
     Treatment = a$treatment, Procedure = a$procedure,
     Estimate = .bama_number(a$estimate, digits),
@@ -118,7 +112,20 @@ bama_tables <- function(fits, labels = NULL) {
     `p-value` = .bama_p_stars(a$p_value, digits),
     check.names = FALSE, stringsAsFactors = FALSE)
   names(aout)[6L] <- ci_label
-  aout$Treatment[seq_len(nrow(aout)) %% 3L != 1L] <- ""
+  if (group_size > 1L) aout$Treatment[seq_len(nrow(aout)) %% group_size != 1L] <- ""
+  aout
+}
+
+.bama_display_tables <- function(tables, digits) {
+  if (!is.null(tables$global)) return(.bama_network_display(tables, digits))
+  a <- tables$panel_a
+  b <- tables$panel_b
+  levels <- unique(c(a$level, b$level))
+  ci_label <- if (length(levels) == 1L) {
+    paste0(format(100 * levels, trim = TRUE), "% CI")
+  } else "CI"
+  exact <- all(b$q_method == "exact")
+  aout <- .bama_panel_a(a, digits, ci_label)
   bout <- data.frame(
     Treatment = b$treatment,
     Optimistic = .bama_interval_text(b$optimistic_lower, b$optimistic_upper, digits),
@@ -164,6 +171,7 @@ bama_tables <- function(fits, labels = NULL) {
 }
 
 .bama_notes <- function(tables, digits) {
+  if (!is.null(tables$global)) return(.bama_network_notes(tables, digits))
   h <- tables$heterogeneity
   group_notes <- vapply(seq_len(nrow(h)), function(i) {
     paste0(h$treatment[i], ": J = ", h$J[i], "; Q = ", .bama_number(h$Q[i], digits),
@@ -217,22 +225,28 @@ bama_report <- function(fits, file = NULL, format = c("html", "latex", "markdown
   a <- display$panel_a
   b <- display$panel_b
   notes <- .bama_notes(tab, digits)
+  network <- !is.null(tab$global)
+  heading_a <- if (network) "Panel A. Network FEMA and REMA" else "Panel A. FEMA and REMA"
+  heading_b <- if (network) "Panel B. Network BAMA" else "Panel B. BAMA"
   if (format == "html") {
-    names(b)[4:7] <- c("Exact", "Approximation", display$compatibility_label, "Approximation")
-    top <- paste0("<tr><th colspan=\"3\"></th><th colspan=\"2\">Maximum bias for significance</th>",
+    if (!network) names(b)[4:7] <- c("Exact", "Approximation", display$compatibility_label, "Approximation")
+    top <- if (network) NULL else paste0("<tr><th colspan=\"3\"></th><th colspan=\"2\">Maximum bias for significance</th>",
                   "<th colspan=\"2\">Minimum bias for compatibility</th></tr>")
     out <- paste(c(
       "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">",
       "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>BAMA analysis</title>",
       "<style>body{max-width:1160px;margin:36px auto;padding:0 24px;color:#17212b;background:#fff;font:16px/1.5 Georgia,serif}h1{font-size:24px;font-weight:normal}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:14px;margin:20px 0 12px}caption{text-align:left;font-weight:bold;font-size:17px;padding:10px 0}thead{border-top:2px solid #17212b;border-bottom:1px solid #17212b}tbody{border-bottom:2px solid #17212b}th,td{padding:7px 10px;text-align:right;white-space:nowrap}th:first-child,td:first-child{text-align:left}td:nth-child(2),th:nth-child(2){text-align:left}thead tr:first-child:not(:last-child) th{white-space:normal;text-align:center}p.note{font-size:13px;margin:6px 0;color:#34414a}.table-scroll{overflow-x:auto}footer{margin-top:24px;border-top:1px solid #ccd2d6;padding-top:12px}</style></head><body>",
-      "<h1>Bias-aware meta-analysis</h1>",
-      .bama_html_table(a, "Panel A. FEMA and REMA"),
+      if (network) "<h1>Bias-aware network meta-analysis</h1>" else "<h1>Bias-aware meta-analysis</h1>",
+      .bama_html_table(a, heading_a),
       paste0("<p class=\"note\">", .bama_escape(.bama_signif_legend(), "html"), "</p>"),
       paste0("<p class=\"note\">", .bama_escape(notes[seq_len(nrow(tab$heterogeneity))], "html"), "</p>"),
-      .bama_html_table(b, "Panel B. BAMA", top),
+      .bama_html_table(b, heading_b, top),
+      if (network) .bama_html_table(display$global, "Global test and model checking"),
       "<footer>",
       paste0("<p class=\"note\">", .bama_escape(notes[-seq_len(nrow(tab$heterogeneity))], "html"), "</p>"),
       "</footer></body></html>"), collapse = "\n")
+  } else if (format == "latex" && network) {
+    out <- .bama_network_latex(display, notes, nrow(a) / nrow(b))
   } else if (format == "latex") {
     names(b)[4:7] <- c("Exact", "Approximation", display$compatibility_label, "Approximation")
     out <- paste(c(
@@ -262,10 +276,11 @@ bama_report <- function(fits, file = NULL, format = c("html", "latex", "markdown
       paste(c(row(names(d)), row(c(":---", rep("---:", ncol(d) - 1L))),
               apply(d, 1L, row)), collapse = "\n")
     }
-    out <- paste("**Panel A. FEMA and REMA**", md_table(a),
+    out <- paste(c(paste0("**", heading_a, "**"), md_table(a),
                  .bama_escape(.bama_signif_legend(), "markdown"),
-                 "**Panel B. BAMA**", md_table(b),
-                 paste(.bama_escape(notes, "markdown"), collapse = "\n\n"), sep = "\n\n")
+                 paste0("**", heading_b, "**"), md_table(b),
+                 if (network) c("**Global test and model checking**", md_table(display$global)),
+                 paste(.bama_escape(notes, "markdown"), collapse = "\n\n")), collapse = "\n\n")
   }
   if (!is.null(file)) writeLines(enc2utf8(out), con = file, useBytes = TRUE)
   invisible(out)
@@ -280,11 +295,16 @@ summary.bama_fit <- function(object, ...) {
 print.summary.bama_fit <- function(x, digits = 3, ...) {
   digits <- .bama_digits(digits)
   display <- .bama_display_tables(x, digits)
-  cat("Panel A. FEMA and REMA\n")
+  network <- !is.null(display$global)
+  cat(if (network) "Panel A. Network FEMA and REMA\n" else "Panel A. FEMA and REMA\n")
   print(display$panel_a, row.names = FALSE, right = TRUE)
   cat("---\n", .bama_signif_legend(), "\n", sep = "")
-  cat("\nPanel B. BAMA\n")
+  cat(if (network) "\nPanel B. Network BAMA\n" else "\nPanel B. BAMA\n")
   print(display$panel_b, row.names = FALSE, right = TRUE)
+  if (network) {
+    cat("\nGlobal test and model checking\n")
+    print(display$global, row.names = FALSE, right = TRUE)
+  }
   cat("\n", paste(.bama_notes(x, digits), collapse = "\n"), "\n", sep = "")
   invisible(x)
 }
@@ -293,3 +313,6 @@ print.bama_fit <- function(x, digits = 3, ...) {
   print(summary(x), digits = digits, ...)
   invisible(x)
 }
+
+summary.bama_network_fit <- summary.bama_fit
+print.bama_network_fit <- print.bama_fit

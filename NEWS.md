@@ -1,3 +1,18 @@
+# BAmeta 0.2.0
+
+- Adds `bama_network()` for connected treatment networks, with sampling
+  covariance blocks for multi-arm trials and a choice of treatment pairs or
+  a contrast matrix as input.
+- Adds network FEMA, REMA and FEMA-dagger, contrast-specific BAMA intervals
+  and b-values, a global equality test and a network Q model check.
+  `bama_contrast()` updates the targets without refitting the network.
+- Computes exact global and Q noncentralities for small networks with at
+  most one multi-arm trial. Identifies conservative calculations explicitly.
+- Extends summaries, reports, plots and diagnostics to network fits, with
+  separate trial and contrast diagnostics and whole-trial deletion.
+- Includes `lumley_data()`, `lumley_example()` and a reproduction script.
+  Existing treatment-control calls and package dependencies are unchanged.
+
 # BAmeta 0.1.2
 
 - Uses `BAmeta` consistently as the R package and GitHub repository name.

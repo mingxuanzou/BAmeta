@@ -1,0 +1,2 @@
+"statistic","df","p_global_0","b_significance","approx_significance","b_compatibility","approx_compatibility","optimistic_p_value","global_method","q_method","global_ncp","q_ncp","level","optimistic_valid"
+12.2955762565592,5,0.0309546508157765,0.222580975070731,1.03279132413864,0,0.763657210537532,0.0309546508157765,"exact","exact",11.5271972720139,10.5834110335401,0.95,FALSE

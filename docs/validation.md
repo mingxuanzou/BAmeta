@@ -52,6 +52,27 @@ all Williams tables and figures, and both complete treatment summaries
 retain the previous numerical results. Package metadata, data lookup,
 examples, citation, documentation and CI now use `BAmeta`.
 
+Version 0.2.0 was validated on 13 December 2026 with R 4.5.0 on Linux.
+The built source package was installed into a fresh library. Both installed
+example scripts and the network examples in the README ran successfully.
+
+- The 14-trial Lumley analysis reproduces 15 contrast rows across six
+  treatments, Q = 12.385 on 10 degrees of freedom, a global b-value of
+  0.223 and contrast b-values of 0.623, 0.360, 0.326, 0 and 0. Across
+  501 grid points the Q p-values agreed with an independent calculation
+  to within 0.000000000001. Both sets of standardized residuals agreed
+  to the same tolerance.
+- Regression tests cover the two-treatment reduction, exhaustive sign
+  enumeration in a small network, a change of reference arm within ISIS-3,
+  conservative bounds, threshold inversion, trial deletion, zero residual
+  degrees of freedom, invalid inputs and all four types of network plots.
+- The network LaTeX table compiled with `booktabs`. The Williams CSV files,
+  HTML, Markdown, LaTeX and PNG output matched version 0.1.2 byte for byte.
+  Its PDF plots matched after removal of creation and modification times.
+- `R CMD check --as-cran` completed with status OK, including the examples,
+  regression tests, PDF manual with `R_RD4PDF=lm,hyper` and HTML manual
+  validation. Remote CRAN incoming checks were disabled for this local run.
+
 Checks for later revisions are reported at
 <https://github.com/mingxuanzou/BAmeta/actions>.
 

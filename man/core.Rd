@@ -31,7 +31,7 @@ bama_q_pvalue(object, b)
 
 bama_thresholds(object)
 
-bama_diagnostics(object)
+bama_diagnostics(object, unit = c("trial", "contrast"))
 }
 \arguments{
   \item{estimate}{Finite numeric vector of study-level effect estimates,
@@ -57,8 +57,11 @@ bama_diagnostics(object)
   \code{exact_max}, otherwise announces the conservative bound.}
   \item{exact_max}{Largest number of studies for exact partitioning;
   an integer from 2 to 36. The upper limit prevents exponential memory growth.}
-  \item{object}{A \code{bama_fit} object returned by \code{bama}.}
+  \item{object}{A \code{bama_fit} from \code{bama} or a
+  \code{bama_network_fit} from \code{\link{bama_network}}.}
   \item{b}{Nonempty vector of finite, nonnegative standardized bias bounds.}
+  \item{unit}{Network diagnostics by trial or by contrast row. These
+  coincide for independent studies with one estimate each.}
 }
 \details{
 \code{bama} is the main fitting function. \code{ba_meta} is retained as
@@ -141,8 +144,9 @@ selected \code{method}, \code{kappa} (so noncentrality is
 \code{bama_pvalue} and \code{bama_q_pvalue} return numeric vectors.
 
 \code{bama_thresholds} returns a list with \code{b_significance},
-\code{b_compatibility}, their first-order \code{approx_significance}
-and \code{approx_compatibility}, \code{optimistic_lower},
+\code{b_compatibility} and their respective first-order approximations
+\code{approx_significance} and \code{approx_compatibility}. It also includes
+\code{optimistic_lower},
 \code{optimistic_upper}, \code{optimistic_valid} (always \code{FALSE}),
 \code{compatible_significant}, and \code{q_method}. The same list is
 stored in the fit's \code{thresholds} component.
@@ -152,6 +156,15 @@ stored in the fit's \code{thresholds} component.
 \code{leave_one_out_estimate}, the signed \code{leave_one_out_shift}
 (deleted estimate minus full estimate), and \code{standardized_shift}
 (absolute shift divided by the full-data reference scale).
+
+For a network, \code{bama_ci} adds a \code{contrast} column and returns
+the complete grid for each target in order. \code{bama_pvalue} returns
+a matrix with one row per bias level and one column per target.
+\code{bama_q_pvalue} returns a vector for the network. The threshold
+list includes the \code{global} test, a shared compatibility threshold,
+and significance and optimistic results by contrast. Diagnostics include
+\code{b_j}, \code{standardized_shift} and \code{deletion_estimable}.
+See \code{\link{bama_network}} for the two standardizations.
 }
 \references{
 Zou, M. and Ding, P. (2026). Bias-aware meta-analysis: beyond fixed-effect

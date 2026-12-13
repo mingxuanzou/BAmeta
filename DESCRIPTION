@@ -1,18 +1,18 @@
 Package: BAmeta
 Type: Package
 Title: Bias-Aware Meta-Analysis with Bounded Study Biases
-Version: 0.1.2
+Version: 0.2.0
 Authors@R: person("Mingxuan", "Zou", email = "mingxuanzou@uchicago.edu",
     role = c("aut", "cre"))
 Author: Mingxuan Zou [aut, cre]
 Maintainer: Mingxuan Zou <mingxuanzou@uchicago.edu>
-Description: Implements bias-aware meta-analysis for independent study
-    estimates with fixed, bounded biases. Provides folded-normal sensitivity
-    intervals, maximum bias for significance, noncentral chi-square model
-    checking, minimum bias for compatibility, fixed-effect and random-effects
-    summaries, and descriptive calibration diagnostics. Produces manuscript
-    tables, sensitivity curves, and calibration histograms. Includes the
-    reconstructed Williams example used by Zou and Ding (2026).
+Description: Implements bias-aware treatment-control and network meta-analysis
+    with fixed, bounded study biases. Supports correlated contrasts within
+    multi-arm trials. Provides fixed-effect and random-effects summaries,
+    folded-normal sensitivity intervals, contrast-specific and global tests,
+    bias thresholds and noncentral chi-square model checks. Produces tables,
+    sensitivity curves and calibration histograms. Includes the Williams
+    and Lumley examples used by Zou and Ding (2026).
 License: MIT + file LICENSE
 URL: https://github.com/mingxuanzou/BAmeta
 BugReports: https://github.com/mingxuanzou/BAmeta/issues
